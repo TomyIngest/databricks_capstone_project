@@ -1,3 +1,5 @@
+- [🟡 Project setup ](#-project-setup-)
+  - [Initialization and connection test](#initialization-and-connection-test)
 - [🟡 Jinja ](#-jinja-)
   - [Basics](#basics)
   - [Variables](#variables)
@@ -16,9 +18,23 @@
   - [packages.yml](#packagesyml)
 - [🟡 Tests ](#-tests-)
   - [Data tests](#data-tests)
+  - [Unit tests](#unit-tests)
 - [🟡 Models ](#-models-)
   - [Incremental](#incremental)
   - [Snapshot (SCD type 2)](#snapshot-scd-type-2)
+
+<br><br>
+
+# 🟡 Project setup <br>
+
+<br>
+
+## Initialization and connection test
+
+| Command | What it does |
+| --- | --- |
+| `dbt init` | Creates a **new dbt project** in the folder where the terminal is right now, so `cd` to the right place first (e.g. `dbt_projects/`). It asks for the connection details step by step:<br>• **Host** – Databricks hostname **without** `https://` (SQL Warehouse → Connection details → Server hostname).<br>• **HTTP Path** – e.g. `/sql/1.0/warehouses/...` (same place → HTTP path).<br>• **Schema** – your own dev schema, e.g. `dbt_tomas`. This is `target.schema`: models without a custom schema go here, `+schema: silver` → `dbt_tomas_silver`. Not `default`. dbt creates the schemas itself on the first run.<br>• **Catalog** – an **existing** catalog in Databricks, e.g. `analytics_dbt`. Optional, but without it dbt uses the workspace default catalog. dbt doesn't create catalogs.<br>• **Authentication** – Personal Access Token (User settings → Developer → Access tokens; set an expiry).<br>• **Token** – ⚠️ nothing is shown while typing, like a password. Paste it **only once** (Ctrl+V) and press Enter.<br>Result:<br>• the **project folder** (`dbt_project.yml`, `models/`, `seeds/`, `macros/`…), Fusion creates the sample project `jaffle_shop`,<br>• **`~/.dbt/profiles.yml`** with the connection, **outside the project**, because it holds the token. Never commit it to Git.<br>The `profile:` in `dbt_project.yml` must match the profile name in `profiles.yml`. |
+| `dbt debug` | Checks that everything is ready. Run it **inside the project folder**:<br>• `profiles.yml` and `dbt_project.yml` can be loaded,<br>• dependencies (e.g. `git`) are installed,<br>• **connection test** to Databricks: `OK` / `ERROR`.<br>`All checks passed!` = ready to work. It doesn't create anything in the database.<br>Typical error: `Invalid access token ... 403 Forbidden` → wrong token in `profiles.yml` (e.g. pasted more times). Fix it there and run `dbt debug` again. |
 
 <br><br>
 
@@ -112,6 +128,7 @@ pos| `dbt run --full-refresh --select +bronze_orders` | Rebuilds an **incrementa
 | `dbt run --exclude path:models/bronze` | Runs **everything except** the models in a folder. |
 | `dbt test --select test_type:generic` | Runs only the **generic tests** (`unique`, `not_null`, `accepted_values`, `relationships`), the ones defined in YAML. |
 | `dbt test --select test_type:singular` | Runs only the **singular tests**, your own `.sql` files in the `tests/` folder. |
+| `dbt test --select test_type:unit` | Runs only the **unit tests**, see [Unit tests](#unit-tests). |
 | `dbt test --select config.materialized:table` | Selects nodes by a **config value**, here all models with `materialized='table'`, and runs **their tests**. Works with other configs too, e.g. `config.schema:gold`, and with other commands, e.g. `dbt run --select config.materialized:incremental`. |
 | `dbt test --select source:*` | Runs the tests on **all sources** (the ones defined in `sources.yml`), no model tests. `*` means all. To narrow it: `source:landing` (one source), `source:landing.orders` (one table). |
 | `dbt test --select bronze.*` | Runs the tests on **all models in the `models/bronze/` folder** (incl. subfolders). `bronze` is the folder name, `.*` means everything in it. Same result as `path:models/bronze`, just shorter. |
@@ -187,6 +204,15 @@ pos| `dbt run --full-refresh --select +bronze_orders` | Rebuilds an **incrementa
 | **Data tests**<br>**(custom generic)** | <pre style="white-space:pre"><span style="color:#6A9955">-- tests/generic/assert_non_negative.sql</span><br>{% <span style="color:#569CD6">test</span> <span style="color:#C586C0">assert_non_negative</span>(model, column_name) %}<br><br><span style="color:#569CD6">select</span> &#42;<br><span style="color:#569CD6">from</span> {{ model }}<br><span style="color:#569CD6">where</span> {{ column_name }} &lt; <span style="color:#B5CEA8">0</span><br><br>{% <span style="color:#569CD6">endtest</span> %}<br><br><span style="color:#6A9955"># usage in YAML</span><br><span style="color:#569CD6">columns</span>:<br>  - <span style="color:#569CD6">name</span>: <span style="color:#CE9178">quantity</span><br>    <span style="color:#569CD6">data_tests</span>:<br>      - <span style="color:#CE9178">assert_non_negative</span></pre> | Your **own generic test**: written once, then used in YAML on any column of any model, like `unique` or `not_null`.<br>• `{% test name(...) %} ... {% endtest %}` – the definition, similar to a macro.<br>• `model` and `column_name` – dbt fills them in from where the test is used in YAML. Here `model` = the model or source, `column_name` = `quantity`.<br>• The query looks for **bad rows**, like a singular test: no rows = **pass**, any row = **fail**.<br>• Saved in `tests/generic/` (or in `macros/`).<br>Singular vs. custom generic: a singular test has the table and column **hard-coded** and checks one thing. A custom generic test takes them as **parameters** and can be reused anywhere. |
 
 <br>
+
+## Unit tests
+
+| Part | Example | What it does |
+| --- | --- | --- |
+| **Unit test** | <pre style="white-space:pre"><span style="color:#6A9955"># models/silver/_silver.yml</span><br><span style="color:#569CD6">version</span>: <span style="color:#B5CEA8">2</span><br><br><span style="color:#569CD6">unit_tests</span>:<br>  - <span style="color:#569CD6">name</span>: <span style="color:#CE9178">test_order_amount_calc</span><br>    <span style="color:#569CD6">model</span>: <span style="color:#CE9178">silver_orders</span><br>    <span style="color:#569CD6">given</span>:<br>      - <span style="color:#569CD6">input</span>: <span style="color:#CE9178">ref('bronze_orders')</span><br>        <span style="color:#569CD6">format</span>: <span style="color:#CE9178">csv</span><br>        <span style="color:#569CD6">rows</span>: &#124;<br>          <span style="color:#CE9178">id,quantity,unit_price</span><br>          <span style="color:#CE9178">1,10,100.00</span><br>          <span style="color:#CE9178">2,2,5.00</span><br>    <span style="color:#569CD6">expect</span>:<br>      <span style="color:#569CD6">format</span>: <span style="color:#CE9178">csv</span><br>      <span style="color:#569CD6">rows</span>: &#124;<br>        <span style="color:#CE9178">id,order_amount</span><br>        <span style="color:#CE9178">1,1000.00</span><br>        <span style="color:#CE9178">2,10.00</span></pre> | Tests the **SQL logic of a model** on **fake input rows**, not the real data. Here: is `order_amount = quantity * unit_price`?<br>• `model` – the model whose SQL is tested (`silver_orders.sql`). Just a reference, nothing is created or changed.<br>• `given` → `input` – which input of the model is replaced with fake rows. Must match the `ref()` / `source()` in the model's SQL. dbt turns the rows into a CTE and uses it instead of the real table. The model reads from more tables → one `input` for **each** of them (unused ones: `rows: []`).<br>• `expect` – what the model's `select` should return. dbt runs the SQL on the fake rows and compares the result with it.<br>• `rows: &#124;` – YAML text on more lines, here in CSV format.<br>• Column names: in `given` the columns of the **input table**, in `expect` the columns of the **model's output**. List only the columns you need: missing input columns are `NULL`, missing output columns are not compared.<br>• ⚠️ dbt takes the **data types** from the real input table, so `bronze_orders` must already exist in the database.<br>• Defined in YAML in `models/` (since dbt 1.8). Runs with `dbt test`. `dbt build` runs it **before** building the model, so wrong logic never gets into the table.<br>Data test vs. unit test: a data test checks the **real data** in a table, a unit test checks the **logic** of the SQL. |
+| **format** | <pre style="white-space:pre"><span style="color:#6A9955"># format: dict (default)</span><br><span style="color:#569CD6">rows</span>:<br>  - {<span style="color:#569CD6">id</span>: <span style="color:#B5CEA8">1</span>, <span style="color:#569CD6">quantity</span>: <span style="color:#B5CEA8">10</span>, <span style="color:#569CD6">unit_price</span>: <span style="color:#B5CEA8">100.00</span>}<br>  - {<span style="color:#569CD6">id</span>: <span style="color:#B5CEA8">2</span>, <span style="color:#569CD6">quantity</span>: <span style="color:#B5CEA8">2</span>, <span style="color:#569CD6">unit_price</span>: <span style="color:#B5CEA8">5.00</span>}<br><br><span style="color:#6A9955"># format: csv</span><br><span style="color:#569CD6">format</span>: <span style="color:#CE9178">csv</span><br><span style="color:#569CD6">rows</span>: &#124;<br>  <span style="color:#CE9178">id,quantity,unit_price</span><br>  <span style="color:#CE9178">1,10,100.00</span><br><br><span style="color:#6A9955"># format: sql</span><br><span style="color:#569CD6">format</span>: <span style="color:#CE9178">sql</span><br><span style="color:#569CD6">rows</span>: &#124;<br>  <span style="color:#569CD6">select</span> <span style="color:#B5CEA8">1</span> <span style="color:#569CD6">as</span> id, <span style="color:#B5CEA8">10</span> <span style="color:#569CD6">as</span> quantity, <span style="color:#B5CEA8">100.00</span> <span style="color:#569CD6">as</span> unit_price</pre> | `format` says **how the rows are written** in `rows`:<br>• `dict` – each row as a YAML dictionary. The **default**, used when `format` is missing.<br>• `csv` – CSV text: the first line has the column names, then the values. Shorter for more rows.<br>• `sql` – a SQL `select` (more rows with `union all`). For data types that can't be written in `dict` or `csv`. |
+
+<br><br>
 
 # 🟡 Models <br>
 
