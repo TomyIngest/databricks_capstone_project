@@ -17,3 +17,8 @@ Thumbs.db
 *.env
 .env
 .databrickscfg
+
+# dbt (generated)
+logs/
+target/
+dbt_packages/
