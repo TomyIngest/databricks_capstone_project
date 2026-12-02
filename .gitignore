@@ -22,3 +22,6 @@ Thumbs.db
 logs/
 target/
 dbt_packages/
+
+# dbt_learn subfolder
+dbt_projects/dbt_learn
