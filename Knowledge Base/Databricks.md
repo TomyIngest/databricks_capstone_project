@@ -67,40 +67,7 @@
 
 ## SDP (Spark Declarative Pipelines)
 
-🔶 **Databricks-specific** in this form (`read_files`, Auto Loader, expectations) · 🟢 the core SDP framework is also open source in Apache Spark 4.1+
-
-**SQL**
-
-| Command | What it does |
-| --- | --- |
-| <pre style="white-space:pre"><span style="color:#6A9955">-- BRONZE</span><br><span style="color:#569CD6">CREATE OR REFRESH STREAMING TABLE</span> bronze_events<br><span style="color:#569CD6">AS SELECT</span> &#42;<br><span style="color:#569CD6">FROM STREAM</span> <span style="color:#C586C0">read_files</span>(<br>  <span style="color:#CE9178">'/Volumes/main/bronze/raw/events/'</span>,<br>  format =&gt; <span style="color:#CE9178">'json'</span><br>);<br><br><span style="color:#6A9955">-- SILVER</span><br><span style="color:#569CD6">CREATE OR REFRESH STREAMING TABLE</span> silver_events (<br>  <span style="color:#569CD6">CONSTRAINT</span> valid_id <span style="color:#569CD6">EXPECT</span> (event_id <span style="color:#569CD6">IS NOT NULL</span>) <span style="color:#569CD6">ON VIOLATION DROP ROW</span><br>)<br><span style="color:#569CD6">AS SELECT</span> &#42;<br><span style="color:#569CD6">FROM STREAM</span> bronze_events;</pre> | **SDP in SQL.** You only declare the tables, the pipeline works out the order from the dependencies (silver reads from bronze). `STREAM read_files` is Auto Loader inside. `EXPECT ... ON VIOLATION DROP ROW` drops bad rows (all options: see the table below). Checkpoints and schema location are managed for you. Runs only as a pipeline, not as a notebook cell. |
-
-🔶 Expectations in SQL work in SDP and in Databricks SQL streaming tables / materialized views.
-
-| Format | What happens to a bad row |
-| --- | --- |
-| `CONSTRAINT name EXPECT (condition)` | **Warn** (default): the row is kept, the violation is only counted in the metrics. |
-| `CONSTRAINT name EXPECT (condition) ON VIOLATION DROP ROW` | **Drop**: the row is not written, the count shows in the metrics. |
-| `CONSTRAINT name EXPECT (condition) ON VIOLATION FAIL UPDATE` | **Fail**: the whole update stops, nothing is written. |
-
-<br>
-
-**Python**
-
-| Command | What it does |
-| --- | --- |
-| <pre style="white-space:pre"><span style="color:#569CD6">from</span> pyspark <span style="color:#569CD6">import</span> pipelines <span style="color:#569CD6">as</span> dp<br><br><span style="color:#6A9955"># BRONZE</span><br><span style="color:#C586C0">@dp.table</span>(name=<span style="color:#CE9178">"bronze_events"</span>)<br><span style="color:#569CD6">def</span> <span style="color:#C586C0">bronze_events</span>():<br>    <span style="color:#569CD6">return</span> (spark.readStream<br>              .<span style="color:#C586C0">format</span>(<span style="color:#CE9178">"cloudFiles"</span>)<br>              .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"cloudFiles.format"</span>, <span style="color:#CE9178">"json"</span>)<br>              .<span style="color:#C586C0">load</span>(<span style="color:#CE9178">"/Volumes/main/bronze/raw/events/"</span>))<br><br><span style="color:#6A9955"># SILVER</span><br><span style="color:#C586C0">@dp.table</span>(name=<span style="color:#CE9178">"silver_events"</span>)<br><span style="color:#C586C0">@dp.expect_or_drop</span>(<span style="color:#CE9178">"valid_id"</span>, <span style="color:#CE9178">"event_id IS NOT NULL"</span>)<br><span style="color:#569CD6">def</span> <span style="color:#C586C0">silver_events</span>():<br>    <span style="color:#569CD6">return</span> spark.readStream.<span style="color:#C586C0">table</span>(<span style="color:#CE9178">"bronze_events"</span>)</pre> | **SDP in Python.** Same as SQL, written with decorators. The function only returns a DataFrame: no `writeStream`, checkpoint or trigger. `@dp.expect_or_drop` is the same as `ON VIOLATION DROP ROW` (all options: see the table below). Older code uses `import dlt` / `@dlt.table`. |
-
-🔶 Expectations in Python work only in SDP.
-
-| Format | What happens to a bad row |
-| --- | --- |
-| `@dp.expect("name", "condition")` | **Warn**: kept, only counted. |
-| `@dp.expect_or_drop("name", "condition")` | **Drop**: not written. |
-| `@dp.expect_or_fail("name", "condition")` | **Fail**: the update stops. |
-| `@dp.expect_all({"name1": "cond1", "name2": "cond2"})` | **Warn**, several rules at once (dict name → condition). |
-| `@dp.expect_all_or_drop({...})` | **Drop** if any of the rules fails. |
-| `@dp.expect_all_or_fail({...})` | **Fail** if any of the rules fails. |
+Moved to [SDP.md](SDP.md): all SDP notes are in one place there.
 
 <br>
 

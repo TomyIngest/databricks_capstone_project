@@ -1,0 +1,7 @@
+customer_id,first_name,last_name,email,city,country,created_at,updated_at,operation
+CUST-0002,Jana,Urban,jana.urban2@example.com,Trnava,SK,2025-01-09 21:13:07,2026-12-09 09:00:00,UPDATE
+CUST-0002,Jana,Urban,jana.urban2@example.com,Zilina,SK,2025-01-09 21:13:07,2026-12-09 15:00:00,UPDATE
+CUST-0009,Lucia,Polak,lucia.polak9@example.com,Olomouc,CZ,2025-07-27 06:34:48,2026-12-07 10:00:00,UPDATE
+CUST-0013,Marek,Molnar,marek.molnar13@example.com,Budapest,HU,2026-12-09 10:30:00,2026-12-09 10:30:00,INSERT
+CUST-0051,Ondrej,Sykora,ondrej.sykora@company.cz,Ostrava,CZ,2026-12-08 15:11:40,2026-12-09 11:45:10,UPDATE
+CUST-0054,Eva,Hudak,eva.hudak54@example.com,Presov,SK,2026-12-09 12:05:55,2026-12-09 12:05:55,INSERT

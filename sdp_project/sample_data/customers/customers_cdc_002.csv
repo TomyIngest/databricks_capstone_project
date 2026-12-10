@@ -1,0 +1,13 @@
+customer_id,first_name,last_name,email,city,country,created_at,updated_at,operation
+CUST-0002,Jana,Urban,jana.urban2@example.com,Bratislava,SK,2025-01-09 21:13:07,2026-12-08 08:15:00,UPDATE
+CUST-0005,Veronika,Balaz,veronika.balaz@newmail.sk,Bratislava,SK,2025-08-02 04:30:26,2026-12-08 08:40:12,UPDATE
+CUST-0009,Lucia,Polak,lucia.polak9@example.com,Brno,CZ,2025-07-27 06:34:48,2026-12-08 09:05:33,UPDATE
+CUST-0011,Veronika,Novak,veronika.novak11@example.com,Kosice,SK,2025-07-31 02:10:12,2026-12-08 10:22:01,UPDATE
+CUST-0020,Patrik,Hudak,patrik.hudak20@example.com,Vienna,AT,2024-03-11 03:24:27,2026-12-08 11:47:45,UPDATE
+CUST-0040,Tomas,Kral,tomas.kral@company.cz,Prague,CZ,2024-12-21 21:55:41,2026-12-08 12:10:09,UPDATE
+CUST-0013,Marek,Molnar,marek.molnar13@example.com,Budapest,HU,2025-01-05 10:54:51,2026-12-08 13:00:00,DELETE
+CUST-0027,Veronika,Toth,veronika.toth27@example.com,Zilina,SK,2025-03-16 20:01:58,2026-12-08 13:30:21,DELETE
+CUST-0045,Monika,Kovac,monika.kovac45@example.com,Bratislava,SK,2025-06-24 10:51:11,2026-12-08 14:02:55,DELETE
+CUST-0051,Ondrej,Sykora,ondrej.sykora51@example.com,Ostrava,CZ,2026-12-08 15:11:40,2026-12-08 15:11:40,INSERT
+CUST-0052,Katarina,Farkas,katarina.farkas52@example.com,Debrecen,HU,2026-12-08 15:48:02,2026-12-08 15:48:02,INSERT
+CUST-0053,Michal,Bartos,michal.bartos53@example.com,Zilina,SK,2026-12-08 16:20:37,2026-12-08 16:20:37,INSERT
