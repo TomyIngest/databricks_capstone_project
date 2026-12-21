@@ -4,6 +4,7 @@
   - [Struct: many columns in one](#struct)
   - [Joins: USING, semi, anti](#joins-semi-anti)
   - [Pattern: snapshot diff](#snapshot-diff)
+- [🟡 Functions ](#functions)
 
 <br><br>
 
@@ -69,3 +70,24 @@ Two full snapshots of a table (previous and current) → change records Insert /
 - **`unionByName`** joins the three by column names, not by position.
 
 <br>
+
+<br>
+
+# 🟡 Functions <a id="functions"></a><br>
+
+Functions we used in real code, one after another.
+
+| Function | Spark SQL | PySpark | What it does |
+| --- | --- | --- | --- |
+| **`array`** | `array(a, b, c)` | `sf.array(a, b, c)`<br>`sf.array(*list_of_columns)` | Builds **one array column** from several columns / expressions (per row). From a Python list of columns use `*` to unpack it into separate arguments. `NULL` values stay in the array. |
+| **`array_compact`** | `array_compact(arr)` | `sf.array_compact(arr)` | Takes **one array** and returns it **without `NULL`s**: `[NULL, "valid_email", NULL]` → `["valid_email"]`. Spark 3.4+. Without it, `size()` also counts the `NULL`s. |
+
+**Example: list of failed rules per row (quarantine)**
+
+```python
+sf.array_compact(
+    sf.array(*[sf.when(~sf.expr(rule), sf.lit(name))     # failed → rule name, passed → NULL
+               for name, rule in drop_rules.items()])
+)
+# row without email → ["valid_email"]; filter: .where(sf.size("failed_rules") > 0)
+```

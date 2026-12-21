@@ -25,3 +25,7 @@ dbt_packages/
 
 # dbt_learn subfolder
 dbt_projects/dbt_learn
+
+# Sample data & images
+*.csv
+*.png

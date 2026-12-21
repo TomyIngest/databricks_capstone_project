@@ -7,6 +7,12 @@
   - [SDP (Spark Declarative Pipelines)](#sdp-spark-declarative-pipelines)
   - [Metadata columns](#metadata-columns)
   - [Rescued data](#rescued-data)
+- [🟡 Kafka Streamhouse ](#kafka)
+  - [Kafka concepts](#kafka-concepts)
+  - [Confluent setup (what \& why)](#kafka-setup)
+  - [Databricks: connection \& secrets](#kafka-secrets)
+  - [Reading from Kafka](#kafka-read)
+  - [Costs \& cleanup](#kafka-costs)
 
 <br><br>
 
@@ -115,5 +121,99 @@ The `_rescued_data` column (`STRING` with JSON) catches values that don't fit th
 | Catches | single **values / columns** that don't fit | the **whole row** that can't be parsed at all (e.g. broken JSON) |
 | Rest of the row | loads normally | other columns are `NULL` |
 | Where | Databricks | open-source Spark (`columnNameOfCorruptRecord`, mode `PERMISSIVE`) |
+
+<br>
+
+
+<br><br>
+
+# 🟡 Kafka Streamhouse <a id="kafka"></a><br>
+
+<br>
+
+🟢 **Apache Kafka** is open source (Apache 2.0, Apache Software Foundation) · Confluent Cloud = **managed Kafka** (paid, trial credits) · Spark reads it with the open-source Kafka source (`format("kafka")`)
+
+## Kafka concepts <a id="kafka-concepts"></a>
+
+| Term | Meaning |
+| --- | --- |
+| **Environment** | Container for clusters, keys and Schema Registry (e.g. dev / prod). |
+| **Cluster** | The Kafka itself: brokers that store and deliver messages. |
+| **Topic** | A named "channel" for **one kind of events** (`orders`, `users`). Different kinds of data → different topics. |
+| **Partition** | A topic is split into partitions, each an **ordered append-only log**. Only for **throughput / parallelism** (one partition = one broker leader, one consumer per group), not for logical separation. Order is guaranteed **only within a partition**. Messages with the same key go to the same partition. Can be increased later, never decreased (increasing breaks the key → partition mapping). |
+| **Offset** | Position of a message in a partition (0, 1, 2…). A streaming checkpoint remembers the last offset read. |
+| **Retention** | How long Kafka keeps messages (e.g. 7 days), then deletes them. The lakehouse (bronze) keeps them forever. |
+| **Producer / Consumer** | Writes to a topic / reads from a topic. Databricks is a consumer. |
+| **Connector** | Ready-made program that moves data into / out of Kafka (Datagen, Debezium CDC, S3…). **Fully-managed** = runs in Confluent Cloud, **self-managed** = you run Kafka Connect yourself. |
+| **Client** | Your own app using a Kafka library (Python, Java, Spark). |
+| **API key** | Key + Secret = username + password **for the cluster** (not for one topic). "My account" = your permissions on all topics; a **service account** with ACLs = only what's needed (production). |
+| **Bootstrap server** | Address of the cluster (`pkc-….confluent.cloud:9092`), the first point a client connects to. |
+
+<br>
+
+## Confluent setup (what & why) <a id="kafka-setup"></a>
+
+| # | Step | Why |
+| --- | --- | --- |
+| 1 | Environment `default` (created automatically) | Container for everything below. One is enough for learning. |
+| 2 | **Cluster Basic** | The Kafka itself. ⚠️ **Basic** has no base fee, **Standard** charges every hour even when idle. |
+| 3 | **Topic** `orders`, **1 partition**, retention 1–7 days, schema **Skip** | A channel for one kind of events. 1 partition is enough for test data and keeps one global order. No infinite retention (storage costs). Schema Registry is only needed for Avro / Protobuf. |
+| 4 | **Add connector → Datagen Source** (Fully-managed) | A producer without writing code: generates fake events. In the full configuration (not the quick "Launch Sample Data") you pick your own topic and format. |
+| 5 | **Kafka credentials → My account → Generate API key & download** | The connector has to log in to the cluster. The Secret is shown only once: store the file outside the repo. The same key is used by Databricks. |
+| 6 | Output format **JSON**, template **ORDERS**, **1 task** | JSON is easy to parse in Databricks (`from_json`), Avro / Protobuf need Schema Registry. One task = one process, enough for one partition. `max.interval 1000` ≈ 1 message / second. |
+| 7 | **Topics → orders → Messages** | Check that the producer writes **before** connecting Databricks, so you know on which side a problem is. |
+
+<br>
+
+## Databricks: connection & secrets <a id="kafka-secrets"></a>
+
+**1. Can the workspace reach Confluent?** (Free Edition has restricted outbound access) Just opens a network connection to port 9092, no Kafka, no login.
+
+<pre style="white-space:pre"><span style="color:#569CD6">import</span> socket<br><br>host = <span style="color:#CE9178">"pkc-xmzwx.europe-central2.gcp.confluent.cloud"</span><br><span style="color:#569CD6">try</span>:<br>    s = socket.<span style="color:#C586C0">create_connection</span>((host, 9092), timeout=10)<br>    <span style="color:#569CD6">print</span>(<span style="color:#CE9178">"OK"</span>)<br>    s.<span style="color:#C586C0">close</span>()<br><span style="color:#569CD6">except</span> <span style="color:#569CD6">Exception</span> <span style="color:#569CD6">as</span> e:<br>    <span style="color:#569CD6">print</span>(<span style="color:#CE9178">"BLOCKED:"</span>, e)</pre>
+
+**2. CLI login to the workspace** (OAuth in the browser, run on your PC, not in Databricks):
+
+```bash
+databricks auth login --host https://<workspace-url> --profile free_edition
+```
+
+OAuth = short-lived tokens the CLI refreshes itself (safer than a long-lived PAT). The profile is saved next to the other workspaces.
+
+**3. Store the API key in Databricks secrets** (a vault inside the workspace, there is **no UI** for it):
+
+```bash
+databricks secrets create-scope confluent --profile free_edition
+databricks secrets put-secret confluent api_key    --profile free_edition   # asks for the value
+databricks secrets put-secret confluent api_secret --profile free_edition
+databricks secrets list-secrets confluent --profile free_edition            # names only, never values
+```
+
+- **Scope** = a folder in the vault for one system (`confluent`, later `salesforce`…).
+- The value is entered at the prompt, not in the command, so it isn't in the terminal history.
+- In a notebook: `dbutils.secrets.get("confluent", "api_key")`, shown as `[REDACTED]` in outputs.
+- Not the same as **GitHub secrets** (those are for GitHub Actions).
+
+<br>
+
+## Reading from Kafka <a id="kafka-read"></a>
+
+<pre style="white-space:pre"><span style="color:#569CD6">from</span> pyspark.sql <span style="color:#569CD6">import</span> functions <span style="color:#569CD6">as</span> F<br><br>api_key    = dbutils.secrets.<span style="color:#C586C0">get</span>(<span style="color:#CE9178">"confluent"</span>, <span style="color:#CE9178">"api_key"</span>)<br>api_secret = dbutils.secrets.<span style="color:#C586C0">get</span>(<span style="color:#CE9178">"confluent"</span>, <span style="color:#CE9178">"api_secret"</span>)<br><span style="color:#6A9955"># --- LOGIN = boilerplate code: the same for every Confluent Cloud connection, only Key / Secret change ---</span><br><span style="color:#6A9955"># JAAS = Java Authentication and Authorization Service (standard Java login format, the Kafka client is Java)</span><br><span style="color:#6A9955"># Key = username, Secret = password; "kafkashaded." = Databricks ships the Kafka library renamed (no version conflicts)</span><br>jaas = (<br>    <span style="color:#CE9178">"kafkashaded.org.apache.kafka.common.security.plain.PlainLoginModule required "</span><br>    <span style="color:#CE9178">f'username="{api_key}" password="{api_secret}";'</span><br>)<br><br>raw = (spark.read.<span style="color:#C586C0">format</span>(<span style="color:#CE9178">"kafka"</span>)<br>    .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"kafka.bootstrap.servers"</span>, <span style="color:#CE9178">"pkc-xmzwx.europe-central2.gcp.confluent.cloud:9092"</span>)<br>    .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"kafka.security.protocol"</span>, <span style="color:#CE9178">"SASL_SSL"</span>)   <span style="color:#6A9955"># encrypted connection</span><br>    .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"kafka.sasl.mechanism"</span>, <span style="color:#CE9178">"PLAIN"</span>)         <span style="color:#6A9955"># login with username / password</span><br>    .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"kafka.sasl.jaas.config"</span>, jaas)<br>    .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"subscribe"</span>, <span style="color:#CE9178">"orders"</span>)<br>    .<span style="color:#C586C0">option</span>(<span style="color:#CE9178">"startingOffsets"</span>, <span style="color:#CE9178">"earliest"</span>)<br>    .<span style="color:#C586C0">load</span>())<br><br>schema = <span style="color:#CE9178">"ordertime BIGINT, orderid BIGINT, itemid STRING, orderunits DOUBLE, address STRUCT&lt;city: STRING, state: STRING, zipcode: BIGINT&gt;"</span><br><br>orders = (raw<br>    .<span style="color:#C586C0">select</span>(F.<span style="color:#C586C0">from_json</span>(F.<span style="color:#C586C0">col</span>(<span style="color:#CE9178">"value"</span>).<span style="color:#C586C0">cast</span>(<span style="color:#CE9178">"string"</span>), schema).<span style="color:#C586C0">alias</span>(<span style="color:#CE9178">"o"</span>),<br>            <span style="color:#CE9178">"topic"</span>, <span style="color:#CE9178">"partition"</span>, <span style="color:#CE9178">"offset"</span>, <span style="color:#CE9178">"timestamp"</span>)<br>    .<span style="color:#C586C0">select</span>(<span style="color:#CE9178">"o.&#42;"</span>, <span style="color:#CE9178">"topic"</span>, <span style="color:#CE9178">"partition"</span>, <span style="color:#CE9178">"offset"</span>, <span style="color:#CE9178">"timestamp"</span>))<br><br><span style="color:#C586C0">display</span>(orders)</pre>
+
+- **`value` arrives as bytes** → `cast("string")` = JSON text → `from_json` with a schema = columns. Nested JSON objects become a `STRUCT` (`address.city`).
+- **Kafka columns:** `topic`, `partition`, `offset`, `timestamp` (when the message arrived in Kafka), also `key`.
+- **`spark.read`** = one-time batch read (no checkpoint), good for a first test. **`readStream`** = keeps reading new messages, the checkpoint stores the offsets.
+- **`startingOffsets = earliest`** = from the oldest message still in retention (`latest` = only new ones).
+- Epoch milliseconds → time: `timestamp_millis(ordertime)`.
+- Confluent's lineage then shows **Connector → Topic → Consumer** (`consumer-spark-kafka-…`).
+
+<br>
+
+## Costs & cleanup <a id="kafka-costs"></a>
+
+- **Cluster Standard** charges every hour it exists, also when idle (~$10 the first day). A cluster **can't be paused**, only deleted. **Basic** = no base fee.
+- **Connector:** ~$0.045 / hour per task while running → **Pause** it when not used (Connectors → connector → Pause, **Resume** later).
+- **Billing** (Search → Billing, or Admin & security → Billing & payment) shows credits and the expiry date. Usage shows up with a delay of hours.
+- Trial: $400 credits for ~30 days. With a card entered, the card is charged **after** the credits run out or expire → **delete the cluster and connectors before the trial ends**.
+- **Cloud reads from cloud, local from local:** Databricks (Free Edition or Azure) can't reach a Kafka / DB on your PC behind the router. For Databricks use Confluent + a cloud DB, local Docker only for learning.
 
 <br>
