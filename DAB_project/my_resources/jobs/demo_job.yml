@@ -1,0 +1,17 @@
+resources:
+  jobs:
+    my_demo_job:
+      name: my_demo_job
+      tasks:
+        - task_key: demo_task
+          notebook_task:
+            notebook_path: ${workspace.file_path}/notebooks/test_notebook
+            source: WORKSPACE
+          environment_key: demo_task_environment
+      queue:
+        enabled: true
+      environments:
+        - environment_key: demo_task_environment
+          spec:
+            environment_version: "6"
+      performance_target: PERFORMANCE_OPTIMIZED

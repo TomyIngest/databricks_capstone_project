@@ -1,0 +1,30 @@
+bundle:
+  name: "my_test_bundle"
+
+include:
+  - my_resources/jobs/*.yml
+
+targets:
+  development:
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-c02e1b9e-8b0d.cloud.databricks.com/
+      root_path: /Workspace/Users/${workspace.current_user.userName}/bundles_deployments/${bundle.name}/${bundle.target}
+  
+  test:
+    mode: production
+    presets:
+      name_prefix: "[test] "
+      tags: 
+        env: testing
+    workspace:
+      host: https://dbc-c02e1b9e-8b0d.cloud.databricks.com/
+      root_path: /Workspace/Shared/bundles_deployments/${bundle.name}/${bundle.target}
+
+  production:
+    mode: production
+    workspace:
+      host: https://adb-1290381263006333.13.azuredatabricks.net/
+      profile: production_personal_access
+      root_path: /Workspace/Shared/bundles_deployments/${bundle.name}/${bundle.target}
